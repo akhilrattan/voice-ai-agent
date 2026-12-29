@@ -188,6 +188,12 @@
 
     let apiBase = apiInput.value.trim().replace(/\/$/, '');
     let busy = false;
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const synth = window.speechSynthesis;
+    let localVoice = false;
+    let listening = null;
+    let consent = false;
+    let speaking = null;
     let recorder;
     let recordingStream;
     let recordingChunks = [];
@@ -197,7 +203,7 @@
     function setBusy(value) {
       busy = value;
       sendButton.disabled = value;
-      micButton.disabled = value || !navigator.mediaDevices || !window.MediaRecorder;
+      micButton.disabled = value || (localVoice ? !navigator.mediaDevices || !window.MediaRecorder : !Recognition);
       document.getElementById('load-btn').disabled = value;
     }
     function addMessage(kind, text, label) {
@@ -225,6 +231,8 @@
       try {
         const response = await fetch(`${apiBase}/health`, { signal: AbortSignal.timeout(5000) });
         if (!response.ok) throw new Error('Health check failed');
+        localVoice = (await response.json()).local_voice_enabled === true;
+        if (!listening) setBusy(busy);
         setConnection(true);
       } catch (_) { setConnection(false); }
     }
@@ -269,7 +277,49 @@
       controls.append(button, state);
       node.appendChild(controls);
     }
-    async function requestReply(path, options, userText) {
+    function silence() {
+      if (speaking) {
+        speaking.reset();
+        synth.cancel();
+      }
+    }
+    function browserAudio(node, text, autoplay) {
+      if (!synth || !window.SpeechSynthesisUtterance) return;
+      const controls = document.createElement('div');
+      controls.className = 'audio-controls';
+      const button = document.createElement('button');
+      button.className = 'pixel-button';
+      button.textContent = '▶ PLAY VOICE';
+      controls.append(button);
+      node.appendChild(controls);
+      button.onclick = () => {
+        const stopping = speaking?.button === button;
+        silence();
+        if (stopping || listening) return;
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = document.documentElement.lang || 'en';
+        const reset = () => {
+          if (speaking?.utterance !== utterance) return;
+          speaking = null;
+          button.textContent = '▶ REPLAY VOICE';
+        };
+        speaking = { button, utterance, reset };
+        utterance.onend = reset;
+        utterance.onerror = () => {
+          if (speaking?.utterance !== utterance) return;
+          reset();
+          setStatus('VOICE // tap replay or check your device speech settings');
+        };
+        button.textContent = '■ STOP VOICE';
+        try { synth.speak(utterance); } catch { utterance.onerror(); }
+      };
+      if (autoplay) button.click();
+    }
+    window.addEventListener('pagehide', () => {
+      silence();
+      listening?.abort();
+    });
+    async function requestReply(path, options, userText, spoken = false) {
       if (busy) return;
       if (userText) addMessage('user', userText, 'YOU');
       setBusy(true);
@@ -283,6 +333,7 @@
         if (payload.user_input && !userText) addMessage('user', payload.user_input, 'YOU // TRANSCRIBED');
         const reply = addMessage('joi', payload.reply, 'JOI // RESPONSE');
         attachAudio(reply, payload.audio_url);
+        if (!payload.audio_url) browserAudio(reply, payload.reply, spoken);
         setStatus(payload.audio_url ? 'READY // voice response attached' : 'READY // text response');
         setConnection(true);
       } catch (error) {
@@ -297,6 +348,8 @@
       }
     }
     function sendText() {
+      if (listening) return;
+      silence();
       const message = input.value.trim();
       if (!message || busy) return;
       input.value = '';
@@ -311,6 +364,52 @@
     });
     input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 130)}px`; });
 
+    function dictate() {
+      if (listening) {
+        listening.stop();
+        return;
+      }
+      if (!Recognition) return;
+      if (!consent) {
+        consent = window.confirm('Your browser may send audio to its speech provider. After you pause or tap stop, Joi receives the transcript and reads the reply aloud. Continue?');
+        if (!consent) return;
+      }
+      silence();
+      const session = new Recognition();
+      listening = session;
+      session.lang = navigator.language.startsWith('en') ? navigator.language : 'en-US';
+      let transcript = '';
+      const finish = (message) => {
+        if (listening !== session) return;
+        listening = null;
+        micButton.classList.remove('recording');
+        micButton.setAttribute('aria-pressed', 'false');
+        micButton.setAttribute('aria-label', 'Start voice input');
+        setBusy(false);
+        setStatus(message);
+      };
+      session.onresult = event => {
+        transcript = Array.from(event.results, result => result[0].transcript).join(' ').trim();
+      };
+      session.onerror = event => finish(event.error === 'not-allowed'
+        ? 'MIC BLOCKED // allow microphone access in browser settings'
+        : 'VOICE // ' + event.error + ' — retry or type your message');
+      session.onend = () => {
+        if (listening !== session) return;
+        finish('READY // no speech detected');
+        if (transcript) requestReply('/chat/text', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({message: transcript})
+        }, transcript, true);
+      };
+      micButton.classList.add('recording');
+      micButton.setAttribute('aria-pressed', 'true');
+      micButton.setAttribute('aria-label', 'Stop listening and send');
+      sendButton.disabled = true;
+      document.getElementById('load-btn').disabled = true;
+      setStatus('LISTENING // pause or tap mic to send');
+      try { session.start(); } catch { finish('VOICE // could not start speech recognition'); }
+    }
     async function stopRecordingAndSend() {
       if (!recorder || recorder.state === 'inactive') return;
       setStatus('RECORDING // finishing capture...');
@@ -318,6 +417,7 @@
     }
     micButton.addEventListener('click', async () => {
       if (busy) return;
+      if (listening || !localVoice) return dictate();
       if (recorder && recorder.state === 'recording') { await stopRecordingAndSend(); return; }
       if (!navigator.mediaDevices || !window.MediaRecorder) {
         addMessage('error', 'Voice recording is not supported by this browser. Use a secure connection or send text instead.', 'VOICE UNAVAILABLE');
@@ -402,11 +502,12 @@
         addMessage('error', 'Enter a valid backend URL, such as https://your-api.example.com.', 'INVALID API URL');
       }
     });
-    checkHealth();
-    if (!navigator.mediaDevices || !window.MediaRecorder) {
-      micButton.disabled = true;
-      micButton.title = 'Voice recording is unavailable in this browser or connection.';
+    setBusy(false);
+    if (!Recognition) {
+      micButton.title = 'Speech recognition unavailable. Try Chrome or keyboard dictation.';
+      setStatus('VOICE // try Chrome or use keyboard dictation');
     }
+    checkHealth();
   </script>
 </body>
 </html>
