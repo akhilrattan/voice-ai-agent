@@ -70,11 +70,7 @@ python main.py
 
 ## Deploy the API
 
-The included Dockerfile is for a lightweight hosted API. It installs only the API dependencies, does not download Whisper, and starts with local server-side voice disabled. Text chat, Tavily search, and PDF querying remain available. Provide `OPENROUTER_API_KEY` and `TAVILY_API_KEY` as secrets in your hosting provider. Set `CORS_ORIGINS` to the exact deployed frontend origin (comma-separated if you have more than one).
-
-For a Python service that installs from a requirements file, use `requirements-api.txt` and the start command `uvicorn main_api:app --host 0.0.0.0 --port $PORT` from the `backend` directory. The API listens on the provider's `PORT` when running in Docker.
-
-The `/chat/voice` route and generated audio require the local Whisper and Kokoro packages and models. To enable them in an API deployment, set `ENABLE_LOCAL_VOICE=true` and install the full `requirements.txt` plus the system audio tools in the Dockerfile. This is resource-heavy and usually unsuitable for small free instances. The default hosted mode returns text replies without generating audio.
+For public hosting use the repository-root Render Blueprint and the password-protected hosted:app entry point. Keep main_api:app local because it has no authentication. See the root README for browser voice support.
 
 The terminal app remains unchanged: install the full `requirements.txt`, configure the same API keys in `.env`, and run `python main.py` to use microphone transcription and local Kokoro speech.
 

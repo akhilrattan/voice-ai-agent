@@ -1,28 +1,14 @@
-# ─── Python ─────────────────────────────
-voice-agent-backend__pycache__/
-voice-agent-backend*.pyc
-voice-agent-backend*.pyo
-voice-agent-backend*.pyd
-
-# ─── Virtual Environment ────────────────
-voice-agent-backend.env/
-
-# ─── Environment Variables ──────────────
-voice-agent-backend.env
-
-
-# ─── Logs / temp ────────────────────────
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+.env.*
+!.env.example
 *.log
 *.tmp
-
 models/
-# Python
-voice-agent-backend/venv/
-voice-agent-backend/audio_responses/
-
-# Frontend
-voice-agent-frontend/node_modules/
-
-# General
+node_modules/
 .DS_Store
 *.wav
+*.bundle

@@ -1,4 +1,5 @@
 from dotenv import load_dotenv
+from web_search.tools import local_memory
 import os
 from openai import OpenAI
 import json
@@ -83,7 +84,7 @@ def build_system_prompt():
 
     if loaded_documents:
         doc_lines = "\n".join([
-            f"- '{label}' ({len(chunks)} chunks)"               
+            f"- '{label}'" if chunks is None else f"- '{label}' ({len(chunks)} chunks)"
             for label, chunks in loaded_documents.items()
         ])
         doc_section = f"Documents loaded and ready to query:\n{doc_lines}"
@@ -119,7 +120,12 @@ def refresh_system_prompt():
 # ── REPLY FUNCTIONS ───────────────────────────────────────────────────────────
 def get_reply_non_streaming(user_text):
     """Get full reply — handles tool use internally."""
-    if len(messages) >= 13:
+    if local_memory:
+        from memory import get_all_facts, extract_and_save_facts, trim_messages
+        from vector_store import recall_memories
+        messages[0]["content"] = (build_system_prompt() + "\n" + str(get_all_facts())
+                                  + "\n" + recall_memories(user_text))
+    elif len(messages) >= 13:
         del messages[1:]
     messages.append({"role": "user", "content": user_text})
 
@@ -170,6 +176,9 @@ def get_reply_non_streaming(user_text):
             reply = message.content
             messages.append({"role": "assistant", "content": reply})
 
+        if local_memory:
+            extract_and_save_facts(f"User: {user_text}\nJoi: {reply}", get_client(), MODEL)
+            messages[:] = trim_messages(messages, get_client(), MODEL)
         return reply
 
     except Exception as e:

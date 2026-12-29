@@ -5,7 +5,7 @@ services:
     plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
-    branch: master
+    branch: main
     healthCheckPath: /health
     envVars:
       - key: OPENROUTER_API_KEY

@@ -78,7 +78,7 @@ def summarise_messages(messages, llm_client, model):
     # Build conversation text from messages
     conversation = ""
     for m in messages:
-        if m["role"] in ["user", "assistant"]:
+        if isinstance(m, dict) and m["role"] in ["user", "assistant"]:
             role = "User" if m["role"] == "user" else "Aria"
             content = m.get("content") or ""
             if content:
@@ -127,6 +127,12 @@ def trim_messages(messages, llm_client, model, max_messages=MAX_MESSAGES):
 
     # Messages to drop — everything after system prompt up to the overflow
     overflow_count = len(messages) - max_messages - 1
+    # Keep tool calls and their results together with the user turn.
+    while overflow_count + 1 < len(messages):
+        entry = messages[overflow_count + 1]
+        if isinstance(entry, dict) and entry.get("role") == "user":
+            break
+        overflow_count += 1
     messages_to_drop = messages[1:overflow_count + 1]
 
     # Summarise before dropping

@@ -11,6 +11,7 @@ from fastapi.security import HTTPBasic
 from fastapi.staticfiles import StaticFiles
 
 os.environ["ENABLE_LOCAL_VOICE"] = "false"
+os.environ["JOI_LOCAL_MEMORY"] = "false"
 os.environ["CORS_ORIGINS"] = ""
 from main_api import app
 

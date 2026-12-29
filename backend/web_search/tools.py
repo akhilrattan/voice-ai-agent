@@ -21,6 +21,10 @@ def get_tavily_client():
 
 # Stores loaded PDF chunks — key is label, value is list of chunks
 loaded_documents = {}
+local_memory = os.getenv("JOI_LOCAL_MEMORY", "").lower() == "true"
+if local_memory:
+    from vector_store import get_loaded_labels, query_documents, store_chunks
+    loaded_documents.update(dict.fromkeys(get_loaded_labels()))
 
 def search_web(query):
     """Search the web for current information."""
@@ -58,6 +62,8 @@ def load_document(filepath, label=None):
 
     chunks = chunk_text(text)
     name = label if label else os.path.basename(filepath)
+    if local_memory:
+        store_chunks(name, chunks)
     loaded_documents[name] = chunks
 
     return f"'{name}' loaded — {len(chunks)} chunks ready."
@@ -69,6 +75,8 @@ def query_document(label, question):
         available = list(loaded_documents.keys())
         return f"'{label}' not found. Loaded: {available}"
 
+    if local_memory:
+        return query_documents(question, label=label)
     chunks = loaded_documents[label]
     relevant = find_relevant_chunks(question, chunks)
 
