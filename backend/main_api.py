@@ -93,14 +93,12 @@ def chat_text(input: TextInput):
     if not input.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
-    logger.info(f"Text input: '{input.message[:50]}'")
 
     try:
         reply = get_reply_non_streaming(input.message)
         filename = f"audio_responses/{uuid.uuid4()}.wav"
  #uuid.uuid4() — generates a unique random ID like a3f8c2d1-.... You use it for filenames so two simultaneous users don't overwrite each other's audio files. Essential for any multi-user system
         audio_path = make_audio(reply, filename)
-        logger.info(f"reply generated : '{reply[:50]}'")
         return{
             "user_input": input.message,
             "reply" : reply,
@@ -108,8 +106,7 @@ def chat_text(input: TextInput):
             "status": "ok"
         }
     except Exception as e:
-        logger.error(f"text chat error : {e}")
-        raise HTTPException(status_code = 500, detail = str(e))
+        raise HTTPException(status_code = 500, detail="Request failed")
 
 #use async def when your function waits on I/O — file uploads, database calls, network requests. Use regular def when it's pure computation with no waiting.
 @app.post("/chat/voice")
@@ -120,7 +117,6 @@ async def chat_voice(audio : UploadFile = File(...)):
     from voice.input import transcribe
     if audio.content_type not in ["audio/wav", "audio/wave", "audio/webm", "audio/mp4", "application/octet-stream"]:
         logger.warning(f"Unexpected content type: {audio.content_type} — attempting anyway")
-    logger.info(f"voice upload recieved: {audio.filename}({audio.content_type})")
     upload_path = f"audio_responses/uplaod_{uuid.uuid4()}.wav"
 
     try:
@@ -131,14 +127,12 @@ async def chat_voice(audio : UploadFile = File(...)):
         if not user_text:
             raise HTTPException(status_code=422, detail="Could not transcribe audio — speak clearly and try again")
 
-        logger.info(f"Transcribed: '{user_text}'")
 
         
         reply = get_reply_non_streaming(user_text)
 
         response_filename = f"audio_responses/{uuid.uuid4()}.wav"
         audio_path = make_audio(reply, response_filename)
-        logger.info(f"Reply: '{reply[:50]}'")
 
         return{
             "user_input": user_text,
@@ -150,8 +144,7 @@ async def chat_voice(audio : UploadFile = File(...)):
         raise  # re-raise HTTP exceptions as-is
 
     except Exception as e:
-        logger.error(f"Voice chat error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
     finally:
         # Always clean up upload — even if something failed
@@ -175,7 +168,6 @@ async def ld_doc(file: UploadFile = File(...), label: str = Form("")):
             temp_pdf.write(contents)
             temp_path = temp_pdf.name
 
-        logger.info(f"Loading uploaded PDF as {document_label}")
         result = load_document(temp_path, document_label)
         if result.startswith("Failed to read") or result.startswith("Could not extract"):
             raise HTTPException(status_code=422, detail=result)
@@ -184,8 +176,7 @@ async def ld_doc(file: UploadFile = File(...), label: str = Form("")):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Document load error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
     finally:
         await file.close()
         if temp_path and os.path.exists(temp_path):
@@ -199,7 +190,6 @@ def cleanup_audio():
         for f in list:
             if f.endswith(".wav"):
                 os.remove(f"audio_responses/{f}")
-        logger.info(f"cleaned up {len(list)} audio files")
         return{"deleted": len(list), "status": "ok"}
     except Exception as e:
-        raise HTTPException(status_code = 500, detail =str(e))
+        raise HTTPException(status_code = 500, detail="Request failed")

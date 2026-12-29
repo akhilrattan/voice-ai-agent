@@ -4,14 +4,15 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerContext: .
+    branch: master
     healthCheckPath: /health
     envVars:
       - key: OPENROUTER_API_KEY
         sync: false
       - key: TAVILY_API_KEY
         sync: false
-      - key: CORS_ORIGINS
-        sync: false
+      - key: JOI_PASSWORD
+        generateValue: true
       - key: ENABLE_LOCAL_VOICE
         value: "false"

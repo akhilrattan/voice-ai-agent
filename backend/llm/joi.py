@@ -119,6 +119,8 @@ def refresh_system_prompt():
 # ── REPLY FUNCTIONS ───────────────────────────────────────────────────────────
 def get_reply_non_streaming(user_text):
     """Get full reply — handles tool use internally."""
+    if len(messages) >= 13:
+        del messages[1:]
     messages.append({"role": "user", "content": user_text})
 
     try:
@@ -149,7 +151,7 @@ def get_reply_non_streaming(user_text):
             messages.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,
-                "content": str(tool_result)
+                "content": str(tool_result)[:6000]
             })
 
             # Call 2 — LLM answers using tool result
@@ -172,7 +174,7 @@ def get_reply_non_streaming(user_text):
 
     except Exception as e:
         messages.pop()
-        print(f"LLM error: {e}")
+        print("LLM request failed")
         return "Sorry, I ran into an issue. Please try again."
 
 

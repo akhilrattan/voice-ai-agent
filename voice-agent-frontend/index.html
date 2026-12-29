@@ -181,7 +181,10 @@
     const docs = document.getElementById('loaded-docs');
     const storedApiUrl = localStorage.getItem('joi-api-url');
     const apiInput = document.getElementById('api-url');
-    if (storedApiUrl) apiInput.value = storedApiUrl;
+    if (location.protocol === 'https:') {
+      apiInput.value = location.origin;
+      apiInput.closest('.api-panel').style.display = 'none';
+    } else if (storedApiUrl) apiInput.value = storedApiUrl;
 
     let apiBase = apiInput.value.trim().replace(/\/$/, '');
     let busy = false;

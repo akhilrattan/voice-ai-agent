@@ -6,11 +6,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements-api.txt .
+COPY backend/requirements-api.txt .
 RUN pip install --no-cache-dir -r requirements-api.txt
 
-COPY . .
+COPY backend/main_api.py backend/hosted.py ./
+COPY backend/doc/*.py ./doc/
+COPY backend/web_search/*.py ./web_search/
+COPY backend/llm/*.py ./llm/
+COPY voice-agent-frontend/ /voice-agent-frontend/
 RUN mkdir -p audio_responses
 
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn main_api:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn hosted:app --host 0.0.0.0 --port ${PORT:-8000}"]
